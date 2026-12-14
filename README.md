@@ -87,7 +87,10 @@ El bolígrafo se renderiza desde un archivo SVG ubicado en src-tauri/pen.svg. Pu
 
 Si el archivo no existe, la app usará un simple marcador circular naranja por defecto.
 
-🎮 Uso
+---
+
+## 🎮 Uso
+
 Selecciona una imagen — haz clic en "Seleccionar imagen…" y elige un archivo PNG, JPG, BMP o WebP.
 
 Elige un formato — GIF (ligero, compatible universalmente), MP4 (mejor calidad) o WebM (mejor compresión).
@@ -109,7 +112,10 @@ Previsualiza — la animación terminada se reproduce directamente dentro de la 
 
 Guardar como… — exporta a cualquier ubicación de tu disco.
 
-🧱 Stack Tecnológico
+---
+
+## 🧱 Stack Tecnológico
+
 Capa	Tecnología
 Framework de escritorio	Tauri 2
 Backend	Rust (image, gif, rayon, resvg, tiny-skia)
@@ -126,7 +132,11 @@ Codificación de video	ffmpeg (externo, opcional)
 □ Procesamiento por lotes
 □ Tamaño de bolígrafo y color del rastro personalizables
 □ Localización (Español / Inglés)
-🤝 Contribuciones
+
+---
+
+## 🤝 Contribuciones
+
 Las solicitudes de extracción (Pull Requests), reportes de errores y sugerencias de nuevas funcionalidades son bienvenidas.
 
 Haz un fork del repositorio.
@@ -141,16 +151,24 @@ Abre un Pull Request.
 
 Por favor, sigue la convención Conventional Commits para los mensajes de commit.
 
-📄 Licencia
+---
+
+## 📄 Licencia
+
 Licenciado bajo Apache License 2.0 — consulta el archivo LICENSE para más detalles.
 
 Eres libre de usar, modificar y distribuir este software, incluso con fines comerciales, siempre que conserves el aviso de derechos de autor y el texto de la licencia.
 
-🙏 Agradecimientos
+---
+
+## 🙏 Agradecimientos
+
 La inspiración original proviene de daslearning-org/image-to-animation-offline.
 
 El SVG del bolígrafo fue creado a medida para este proyecto.
 
 Construido con los increíbles ecosistemas de Tauri, Rust e image-rs.
 
-<p align="center"> Hecho con 🦀 y un bolígrafo muy paciente. </p> ```
+---
+
+## <p align="center"> Hecho con 🦀 y un bolígrafo muy paciente. </p>
