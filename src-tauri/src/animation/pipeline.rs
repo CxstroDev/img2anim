@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use image::{DynamicImage, ImageReader, Rgba, RgbaImage};
 use rayon::prelude::*;
 
-use super::config::{AnimationConfig, AnimationStyle};
+use super::config::AnimationConfig;
 use super::encoder::{temp_output_path, Sink};
 use super::paths;
 use super::pen::PenSprite;
@@ -33,11 +33,12 @@ where
     }
     
     let rgb_img = DynamicImage::ImageRgba8(rgba).to_rgb8();
-        // Clonamos para poder conservar rgb_img y usarlo más abajo
     let gray = DynamicImage::ImageRgb8(rgb_img.clone()).to_luma8();
     
     let (width, height) = gray.dimensions();
-    let total_pixels = (width as usize) * (height as usize);
+    let w_usize = width as usize;
+    let h_usize = height as usize;
+    let total_pixels = w_usize * h_usize;
     on_progress(0.05);
 
     // ---------- 2. Binarización ----------
@@ -50,78 +51,63 @@ where
         .collect();
     on_progress(0.10);
 
-    let ink_indices: Vec<usize> = (0..total_pixels).filter(|&i| is_ink[i]).collect();
-    let total_ink = ink_indices.len();
+    // ---------- 3. Separar bordes e interior ----------
+    let (edges, interior) = paths::split_edges_and_interior(&is_ink, w_usize, h_usize);
+    let total_ink = edges.len() + interior.len();
 
     if total_ink == 0 {
         return Err(format!("La imagen no contiene píxeles de tinta (umbral {threshold})."));
     }
+    on_progress(0.25);
+
+    // ---------- 4. Generar rutas ----------
+    let edge_ordered = paths::nearest_neighbor_order(&edges, w_usize, h_usize);
     
-    // ---------- 3. Extraer mapa de colores ----------
-    let mut colors_map = vec![[255u8, 255, 255]; total_pixels];
-    for &idx in &ink_indices {
-        let x = (idx % width as usize) as u32;
-        let y = (idx / width as usize) as u32;
-        let p = rgb_img.get_pixel(x, y);
-        if config.use_color {
-            colors_map[idx] = [p[0], p[1], p[2]];
-        } else {
-            colors_map[idx] = [0, 0, 0]; // Forzar negro
-        }
+    // Creamos un array booleano rápido para saber qué píxeles son borde
+    let mut is_edge_arr = vec![false; total_pixels];
+    for &idx in &edges {
+        is_edge_arr[idx] = true;
     }
     
-    on_progress(0.20);
+    // Pasamos los tipos correctos (usize) a bfs_fill_order
+    let fill_ordered = paths::bfs_fill_order(&is_ink, &is_edge_arr, w_usize, h_usize);
+    
+    let total_edges = edge_ordered.len();
+    let total_fill = fill_ordered.len();
+    on_progress(0.35);
 
-    // ---------- 4. Preparar ordenamientos y fases ----------
-    let mut edge_ordered = Vec::new();
-    let mut fill_ordered = Vec::new();
-    let mut global_ordered = Vec::new();
-    let mut edge_frames = 0;
-    let mut fill_frames = 0;
-
+    // ---------- 5. Distribución de frames (Velocidad constante) ----------
     let anim_frames = (config.fps as f32 * config.duration_seconds).round().max(1.0) as u32;
     let hold_frames = (config.fps as f32 * config.hold_final_seconds).round().max(0.0) as u32;
     let total_frames = anim_frames + hold_frames;
 
-    match config.style {
-        AnimationStyle::SketchAndFill => {
-            let (edges, interior) = paths::split_edges_and_interior(&is_ink, width as usize, height as usize);
-            edge_ordered = paths::nearest_neighbor_order(&edges, width as usize, height as usize);
-            fill_ordered = paths::zigzag_fill_order(&interior, width as usize, height as usize);
+    // El bolígrafo se mueve a la misma velocidad (píxeles por frame) en ambas fases
+    let total_strokes = total_edges + total_fill;
+    let edge_frames = if total_strokes > 0 {
+        ((total_edges as f32 / total_strokes as f32) * anim_frames as f32).round() as u32
+    } else {
+        0
+    }.min(anim_frames);
+    let fill_frames = anim_frames - edge_frames;
 
-            edge_frames = (anim_frames as f32 * 0.55).round() as u32;
-            fill_frames = anim_frames - edge_frames;
-        }
-        AnimationStyle::Reveal => {
-            global_ordered = paths::reveal_order(&ink_indices, width as usize, height as usize, config.seed);
-        }
-        AnimationStyle::Whiteboard => {
-            global_ordered = paths::nearest_neighbor_order(&ink_indices, width as usize, height as usize);
-        }
-        AnimationStyle::Sweep => {
-            global_ordered = paths::sweep_order(&ink_indices, width as usize, height as usize, config.seed);
-        }
-        AnimationStyle::Radial => {
-            global_ordered = paths::radial_order(&ink_indices, width as usize, height as usize, config.seed);
-        }
+    // ---------- 6. Mapa de colores ----------
+    let mut colors_map = vec![[255u8, 255, 255]; total_pixels];
+    for &idx in edges.iter().chain(interior.iter()) {
+        let x = (idx % w_usize) as u32;
+        let y = (idx / w_usize) as u32;
+        let p = rgb_img.get_pixel(x, y);
+        colors_map[idx] = if config.use_color { [p[0], p[1], p[2]] } else { [0, 0, 0] };
     }
-    on_progress(0.35);
 
-    // ---------- 5. Crear Sink ----------
+    // ---------- 7. Configurar Sink ----------
     let ext = config.format.extension();
     let output_path = temp_output_path(ext);
-    // Pasamos config.use_color al sink
     let mut sink = Sink::create(config.format, &output_path, width as u16, height as u16, config.fps, config.use_color)?;
 
-    // ---------- 6. Buffers ----------
-    // Buffer que guarda el color RGB de cada píxel
     let mut buffer = vec![[255u8, 255, 255]; total_pixels];
     let mut render_buffer = RgbaImage::new(width, height);
-    let w = width as usize;
-    let h = height as usize;
 
-    let use_pen = config.style == AnimationStyle::Whiteboard || config.style == AnimationStyle::SketchAndFill;
-    let pen_sprite = if use_pen {
+    let pen_sprite = {
         let pen_path = std::path::Path::new("pen.svg");
         if pen_path.exists() {
             Some(PenSprite::load(pen_path, 64)?)
@@ -129,100 +115,86 @@ where
             eprintln!("[img2anim] ADVERTENCIA: no se encontró pen.svg.");
             None
         }
-    } else {
-        None
     };
 
-    let mut next_ink = 0usize;
     let mut next_edge = 0usize;
     let mut next_fill = 0usize;
 
-    // ---------- 7. Generar frames ----------
+    // ---------- 8. Bucle principal ----------
     for frame_idx in 0..total_frames {
         let in_hold = frame_idx >= anim_frames;
         let mut active_path: &[usize] = &[];
         let mut active_index = 0;
 
-        if config.style == AnimationStyle::SketchAndFill {
-            if frame_idx < edge_frames {
-                let target = ((frame_idx + 1) as f32 / edge_frames as f32 * edge_ordered.len() as f32) as usize;
-                while next_edge < target {
-                    let idx = edge_ordered[next_edge];
-                    buffer[idx] = colors_map[idx];
-                    next_edge += 1;
-                }
-                active_path = &edge_ordered;
-                active_index = next_edge;
-            } else if frame_idx < anim_frames {
-                while next_edge < edge_ordered.len() {
-                    let idx = edge_ordered[next_edge];
-                    buffer[idx] = colors_map[idx];
-                    next_edge += 1;
-                }
-                let fill_progress = (frame_idx - edge_frames + 1) as f32 / fill_frames.max(1) as f32;
-                let target = (fill_progress * fill_ordered.len() as f32) as usize;
-                while next_fill < target {
-                    let idx = fill_ordered[next_fill];
-                    buffer[idx] = colors_map[idx];
-                    next_fill += 1;
-                }
-                active_path = &fill_ordered;
-                active_index = next_fill;
-            } else {
-                while next_edge < edge_ordered.len() {
-                    let idx = edge_ordered[next_edge];
-                    buffer[idx] = colors_map[idx];
-                    next_edge += 1;
-                }
-                while next_fill < fill_ordered.len() {
-                    let idx = fill_ordered[next_fill];
-                    buffer[idx] = colors_map[idx];
-                    next_fill += 1;
-                }
-            }
-        } else {
-            let target = if !in_hold {
-                ((frame_idx + 1) as f32 / anim_frames as f32 * total_ink as f32) as usize
-            } else {
-                total_ink
-            };
-            while next_ink < target {
-                let idx = global_ordered[next_ink];
+        if frame_idx < edge_frames {
+            // Fase A: Boceto
+            let target = ((frame_idx + 1) as f32 / edge_frames as f32 * total_edges as f32) as usize;
+            while next_edge < target && next_edge < total_edges {
+                let idx = edge_ordered[next_edge];
                 buffer[idx] = colors_map[idx];
-                next_ink += 1;
+                next_edge += 1;
             }
-            active_path = &global_ordered;
-            active_index = next_ink;
+            active_path = &edge_ordered;
+            active_index = next_edge;
+        } else if frame_idx < anim_frames {
+            // Fase B: Relleno
+            // Asegurar que terminamos los bordes si hubo redondeo
+            while next_edge < total_edges {
+                let idx = edge_ordered[next_edge];
+                buffer[idx] = colors_map[idx];
+                next_edge += 1;
+            }
+            
+            let fill_progress = (frame_idx - edge_frames + 1) as f32 / fill_frames.max(1) as f32;
+            let target = (fill_progress * total_fill as f32) as usize;
+            while next_fill < target && next_fill < total_fill {
+                let idx = fill_ordered[next_fill];
+                buffer[idx] = colors_map[idx];
+                next_fill += 1;
+            }
+            active_path = &fill_ordered;
+            active_index = next_fill;
+        } else {
+            // Hold final
+            while next_edge < total_edges {
+                let idx = edge_ordered[next_edge];
+                buffer[idx] = colors_map[idx];
+                next_edge += 1;
+            }
+            while next_fill < total_fill {
+                let idx = fill_ordered[next_fill];
+                buffer[idx] = colors_map[idx];
+                next_fill += 1;
+            }
         }
 
         // Renderizar fondo y tinta
-        for y in 0..h {
-            for x in 0..w {
-                let idx = y * w + x;
+        for y in 0..h_usize {
+            for x in 0..w_usize {
+                let idx = y * w_usize + x;
                 let c = buffer[idx];
                 render_buffer.put_pixel(x as u32, y as u32, Rgba([c[0], c[1], c[2], 255]));
             }
         }
 
         // Dibujar bolígrafo y rastro
-        if use_pen && !in_hold && active_index > 0 && active_index <= active_path.len() {
+        if !in_hold && active_index > 0 && active_index <= active_path.len() {
             let trail_start = active_index.saturating_sub(TRAIL_LEN);
             for i in trail_start..active_index {
                 let idx = active_path[i];
-                let tx = (idx % w) as u32;
-                let ty = (idx / w) as u32;
-                // Rastro gris claro
+                let tx = (idx % w_usize) as u32;
+                let ty = (idx / w_usize) as u32;
                 render_buffer.put_pixel(tx, ty, Rgba([204, 204, 204, 255]));
             }
 
             if let Some(pen) = &pen_sprite {
                 let curr_idx = active_path[active_index - 1];
-                let curr_x = (curr_idx % w) as i32;
-                let curr_y = (curr_idx / w) as i32;
+                let curr_x = (curr_idx % w_usize) as i32;
+                let curr_y = (curr_idx / w_usize) as i32;
                 
                 let next_idx = if active_index < active_path.len() { active_path[active_index] } else { curr_idx };
-                let dx = (next_idx % w) as i32 - curr_x;
-                let dy = (next_idx / w) as i32 - curr_y;
+                let dx = (next_idx % w_usize) as i32 - curr_x;
+                let dy = (next_idx / w_usize) as i32 - curr_y;
                 let angle = if dx == 0 && dy == 0 { 0.0 } else { (dy as f32).atan2(dx as f32) };
                 let adjusted_angle = angle + std::f32::consts::FRAC_PI_4;
                 

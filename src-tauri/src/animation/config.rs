@@ -18,23 +18,11 @@ impl ExportFormat {
     }
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum AnimationStyle {
-    Reveal,
-    Whiteboard,
-    Sweep,
-    Radial,
-    SketchAndFill,
-}
-
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct AnimationConfig {
     pub input_path: String,
     pub format: ExportFormat,
-    #[serde(default = "default_style")]
-    pub style: AnimationStyle,
-    #[serde(default)] // Añadido para el color
+    #[serde(default)]
     pub use_color: bool, 
 
     #[serde(default = "default_fps")]
@@ -53,7 +41,6 @@ pub struct AnimationConfig {
     pub seed: u32,
 }
 
-fn default_style() -> AnimationStyle { AnimationStyle::Reveal }
 fn default_fps() -> u32 { 20 }
 fn default_duration() -> f32 { 4.0 }
 fn default_threshold() -> u8 { 128 }

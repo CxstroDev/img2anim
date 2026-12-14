@@ -2,7 +2,7 @@ import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import type { AnimationConfig, ExportFormat, AnimationStyle } from "./types";
+import type { AnimationConfig, ExportFormat } from "./types";
 import { FORMAT_INFO } from "./types";
 import "./styles.css";
 
@@ -30,27 +30,37 @@ const invertInput = $<HTMLInputElement>("invert");
 const maxSizeInput = $<HTMLInputElement>("max-size");
 const holdInput = $<HTMLInputElement>("hold");
 const seedInput = $<HTMLInputElement>("seed");
-const styleSelect = $<HTMLSelectElement>("style");
+//const styleSelect = $<HTMLSelectElement>("style");
 const useColorInput = $<HTMLInputElement>("use-color");
 
 let currentInputPath: string | null = null;
 let lastTempPath: string | null = null;
 let lastFormat: ExportFormat = "gif";
 let unlistenProgress: UnlistenFn | null = null;
+let lastImageDir: string | null = localStorage.getItem("img2anim_last_dir");  // Recuerde ubicacion de seleccion
+let lastSaveDir: string | null = localStorage.getItem("img2anim_save_dir"); // Recuerde ubicacion de guardado
 
 // ---------- Selección de imagen ----------
 selectImageBtn.addEventListener("click", async () => {
   const selected = await open({
     multiple: false,
+    defaultPath: lastImageDir ?? undefined, // <-- Abre en la última carpeta de imágenes
     filters: [{ name: "Imágenes", extensions: ["png", "jpg", "jpeg", "bmp", "webp"] }],
   });
+  
   if (!selected || Array.isArray(selected)) return;
+
+  // Guardar la carpeta de esta imagen para la próxima vez
+  const lastSlash = Math.max(selected.lastIndexOf("\\"), selected.lastIndexOf("/"));
+  if (lastSlash > 0) {
+    lastImageDir = selected.substring(0, lastSlash);
+    localStorage.setItem("img2anim_last_dir", lastImageDir);
+  }
 
   currentInputPath = selected;
   imagePathEl.textContent = selected.split(/[\\/]/).pop() ?? selected;
   imagePathEl.title = selected;
 
-  // Reset de preview
   resetPreview();
   previewImg.src = convertFileSrc(selected);
   previewImg.hidden = false;
@@ -69,7 +79,7 @@ generateBtn.addEventListener("click", async () => {
   const config: AnimationConfig = {
     input_path: currentInputPath,
     format,
-    style: styleSelect.value as AnimationStyle,
+    //style: styleSelect.value as AnimationStyle,
     use_color: useColorInput.checked, // <-- Añadido
     fps: clampInt(fpsInput.value, 5, 60, 20),
     duration_seconds: clampFloat(durationInput.value, 0.5, 30, 4),
@@ -146,25 +156,41 @@ saveBtn.addEventListener("click", async () => {
   if (!lastTempPath) return;
   const info = FORMAT_INFO[lastFormat];
 
+  // Construir ruta por defecto: última carpeta + nombre sugerido
+  let defaultPath = `animacion.${info.ext}`;
+  if (lastSaveDir) {
+    // Detectar el separador (Windows usa \)
+    const sep = lastSaveDir.includes("\\") ? "\\" : "/";
+    defaultPath = `${lastSaveDir}${sep}animacion.${info.ext}`;
+  }
+
   const destination = await save({
     title: "Guardar animación como…",
-    defaultPath: `animacion.${info.ext}`,
+    defaultPath, // <-- Usa la última carpeta guardada
     filters: [{ name: info.label, extensions: [info.ext] }],
   });
+  
   if (!destination) return;
+
+  // Guardar la carpeta para la próxima vez
+  const lastSlash = Math.max(destination.lastIndexOf("\\"), destination.lastIndexOf("/"));
+  if (lastSlash > 0) {
+    lastSaveDir = destination.substring(0, lastSlash);
+    localStorage.setItem("img2anim_save_dir", lastSaveDir);
+  }
 
   try {
     await invoke("save_animation", { source: lastTempPath, destination });
     lastTempPath = null;
     saveBtn.hidden = true;
-    showStatus("success", `Guardado en: ${destination}`, true);
     lastOutputPath = destination;
+    showStatus("success", `Guardado en: ${destination}`, true);
   } catch (err) {
     showStatus("error", `No se pudo guardar: ${String(err)}`);
   }
 });
 
-// ---------- Reveal (sin cambios) ----------
+// --------------- Reveal ---------------
 let lastOutputPath: string | null = null;
 revealBtn.addEventListener("click", async () => {
   if (!lastOutputPath) return;

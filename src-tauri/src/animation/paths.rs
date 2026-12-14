@@ -1,63 +1,5 @@
 use rayon::prelude::*;
-
-use crate::animation::noise::fbm;
-
-/// Revelado orgánico: FBM + barrido diagonal (estilo original).
-pub fn reveal_order(ink_indices: &[usize], width: usize, height: usize, seed: u32) -> Vec<usize> {
-    let w = width as f32;
-    let h = height as f32;
-    let scale = 6.0_f32;
-
-    let orders: Vec<f32> = ink_indices
-        .par_iter()
-        .map(|&i| {
-            let x = (i % width) as f32;
-            let y = (i / width) as f32;
-            let base = fbm(x / w * scale, y / h * scale, seed, 4);
-            let sweep = (x / w + y / h) * 0.5;
-            let mut hsh = (i as u32).wrapping_mul(2_654_435_761).wrapping_add(seed);
-            hsh ^= hsh >> 15;
-            let jitter = (hsh as f32) / (u32::MAX as f32) * 0.08;
-            base * 0.65 + sweep * 0.35 + jitter
-        })
-        .collect();
-
-    let mut idx: Vec<usize> = (0..ink_indices.len()).collect();
-    idx.par_sort_by(|&a, &b| {
-        orders[a]
-            .partial_cmp(&orders[b])
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
-    idx.into_iter().map(|j| ink_indices[j]).collect()
-}
-
-/// Barrido descendente: fila por fila, izquierda a derecha.
-pub fn sweep_order(ink_indices: &[usize], width: usize, _height: usize, _seed: u32) -> Vec<usize> {
-    let mut ordered = ink_indices.to_vec();
-    ordered.par_sort_by_key(|&i| {
-        let y = i / width;
-        let x = i % width;
-        (y, x)
-    });
-    ordered
-}
-
-/// Radial: del centro hacia afuera.
-pub fn radial_order(ink_indices: &[usize], width: usize, height: usize, _seed: u32) -> Vec<usize> {
-    let cx = width as f32 / 2.0;
-    let cy = height as f32 / 2.0;
-    let mut ordered = ink_indices.to_vec();
-    ordered.par_sort_by(|&a, &b| {
-        let ax = (a % width) as f32 - cx;
-        let ay = (a / width) as f32 - cy;
-        let bx = (b % width) as f32 - cx;
-        let by = (b / width) as f32 - cy;
-        let da = ax * ax + ay * ay;
-        let db = bx * bx + by * by;
-        da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
-    });
-    ordered
-}
+use std::collections::VecDeque;
 
 /// Ordena los bordes usando el "Vecino Más Cercano" para simular trazos continuos a mano.
 pub fn nearest_neighbor_order(ink_indices: &[usize], width: usize, _height: usize) -> Vec<usize> {
@@ -76,7 +18,6 @@ pub fn nearest_neighbor_order(ink_indices: &[usize], width: usize, _height: usiz
         let cx = current % width;
         let cy = current / width;
 
-        // Encontrar el píxel no visitado más cercano
         let mut best_dist = i64::MAX;
         let mut best_idx = 0;
 
@@ -96,24 +37,38 @@ pub fn nearest_neighbor_order(ink_indices: &[usize], width: usize, _height: usiz
     ordered
 }
 
-/// Ordena el interior en zigzag (barrido horizontal de arriba a abajo) para el relleno.
-pub fn zigzag_fill_order(interior_indices: &[usize], width: usize, _height: usize) -> Vec<usize> {
-    let mut ordered = interior_indices.to_vec();
-    ordered.par_sort_unstable_by(|&a, &b| {
-        let ay = a / width;
-        let by = b / width;
-        if ay != by {
-            ay.cmp(&by)
-        } else {
-            let ax = a % width;
-            let bx = b % width;
-            if ay % 2 == 0 {
-                ax.cmp(&bx) // Filas pares: izquierda a derecha
-            } else {
-                bx.cmp(&ax) // Filas impares: derecha a izquierda
+/// Relleno orgánico usando BFS (Flood Fill). 
+/// El bolígrafo entra a una zona y hace un espiral expansivo hacia afuera.
+pub fn bfs_fill_order(is_ink: &[bool], is_edge: &[bool], width: usize, height: usize) -> Vec<usize> {
+    let mut ordered = Vec::new();
+    let mut visited = vec![false; width * height];
+    
+    for start in 0..width * height {
+        if is_ink[start] && !is_edge[start] && !visited[start] {
+            let mut queue = VecDeque::new();
+            queue.push_back(start);
+            visited[start] = true;
+            
+            while let Some(idx) = queue.pop_front() {
+                ordered.push(idx);
+                let x = idx % width;
+                let y = idx / width;
+                
+                // 8 vecinos para un espiral más suave
+                for (dx, dy) in [(0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (-1, -1), (1, -1), (-1, 1)] {
+                    let nx = x as i32 + dx;
+                    let ny = y as i32 + dy;
+                    if nx >= 0 && nx < width as i32 && ny >= 0 && ny < height as i32 {
+                        let nidx = ny as usize * width + nx as usize;
+                        if is_ink[nidx] && !is_edge[nidx] && !visited[nidx] {
+                            visited[nidx] = true;
+                            queue.push_back(nidx);
+                        }
+                    }
+                }
             }
         }
-    });
+    }
     ordered
 }
 
@@ -134,9 +89,7 @@ pub fn split_edges_and_interior(
             let mut is_edge = false;
             'outer: for dy in -1i32..=1 {
                 for dx in -1i32..=1 {
-                    if dx == 0 && dy == 0 {
-                        continue;
-                    }
+                    if dx == 0 && dy == 0 { continue; }
                     let nx = x as i32 + dx;
                     let ny = y as i32 + dy;
                     if nx < 0 || nx >= width as i32 || ny < 0 || ny >= height as i32 {
@@ -156,11 +109,7 @@ pub fn split_edges_and_interior(
     let mut edges = Vec::new();
     let mut interior = Vec::new();
     for (i, is_edge) in results {
-        if is_edge {
-            edges.push(i);
-        } else {
-            interior.push(i);
-        }
+        if is_edge { edges.push(i); } else { interior.push(i); }
     }
     (edges, interior)
 }
