@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>img2anim · Animación pizarra offline</title>
+  </head>
+  <body>
+    <div class="app">
+      <aside class="sidebar">
+        <header class="brand">
+          <h1>img2anim</h1>
+          <p class="tagline">Animación pizarra · offline · CPU</p>
+        </header>
+
+        <section class="field-group">
+          <label class="label" for="select-image">Imagen de entrada</label>
+          <button id="select-image" class="btn btn-secondary" type="button">
+            Seleccionar imagen…
+          </button>
+          <p id="image-path" class="file-name">Ninguna imagen seleccionada</p>
+        </section>
+
+        <div class="field">
+          <label for="format">Formato de salida</label>
+          <select id="format">
+            <option value="gif">GIF animado</option>
+            <option value="mp4">Video MP4 (H.264)</option>
+            <option value="webm">Video WebM (VP9)</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="style">Estilo de animación</label>
+          <select id="style">
+            <option value="reveal">Revelado progresivo (orgánico)</option>
+            <option value="whiteboard">Pizarra dibujando (con lápiz)</option>
+            <option value="sketch_and_fill">Boceto + relleno (contornos primero)</option>
+            <option value="sweep">Barrido descendente</option>
+            <option value="radial">Radial desde el centro</option>
+          </select>
+        </div>
+
+        <section class="field-group">
+          <h2 class="section-title">Parámetros básicos</h2>
+
+          <div class="field">
+            <label for="fps">Velocidad (FPS)</label>
+            <input id="fps" type="number" min="5" max="60" value="20" />
+          </div>
+
+          <div class="field">
+            <label for="duration">Duración del dibujo (s)</label>
+            <input id="duration" type="number" min="0.5" max="30" step="0.5" value="4" />
+          </div>
+
+          <div class="field">
+            <label for="threshold">Umbral de tinta (0–255)</label>
+            <input id="threshold" type="number" min="0" max="255" value="128" />
+          </div>
+
+          <div class="field checkbox">
+            <input id="invert" type="checkbox" />
+            <label for="invert">Invertir colores (tinta = claro)</label>
+          </div>
+
+          <div class="field checkbox">
+            <input id="use-color" type="checkbox" />
+            <label for="use-color">Dibujo a color original</label>
+          </div>
+        </section>
+
+        <details class="advanced">
+          <summary>Parámetros avanzados</summary>
+
+          <div class="field">
+            <label for="max-size">Tamaño máximo (px)</label>
+            <input id="max-size" type="number" min="128" max="4096" step="64" value="1280" />
+          </div>
+
+          <div class="field">
+            <label for="hold">Pausa final (s)</label>
+            <input id="hold" type="number" min="0" max="10" step="0.5" value="1.5" />
+          </div>
+
+          <div class="field">
+            <label for="seed">Semilla del patrón</label>
+            <input id="seed" type="number" min="0" value="42" />
+          </div>
+        </details>
+
+        <button id="generate" class="btn btn-primary" type="button" disabled>
+          Generar animación
+        </button>
+      </aside>
+
+      <main class="main">
+        <div class="preview-wrap">
+          <img id="preview" alt="Vista previa" hidden />
+          <video id="video-preview" controls autoplay loop muted hidden></video>
+          <div id="preview-empty" class="preview-empty">
+            Selecciona una imagen para ver la vista previa
+          </div>
+        </div>
+
+        <div id="progress-bar" class="progress" hidden>
+          <div class="progress-track">
+            <div id="progress-fill" class="progress-fill"></div>
+          </div>
+          <span id="progress-text" class="progress-text">0%</span>
+        </div>
+
+        <div id="status" class="status" hidden>
+          <span id="status-text"></span>
+          <button id="reveal-btn" class="btn btn-ghost" type="button" hidden>
+            Mostrar en carpeta
+          </button>
+          <button id="save-btn" class="btn btn-primary" type="button" hidden>
+            Guardar como…
+          </button>
+        </div>
+      </main>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
