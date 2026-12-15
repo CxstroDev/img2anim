@@ -14,8 +14,12 @@
     "windows": [
       {
         "title": "img2anim",
-        "width": 800,
-        "height": 600
+        "width": 1100,
+        "height": 750,
+        "minWidth": 720,
+        "minHeight": 540,
+        "resizable": true,
+        "fullscreen": false
       }
     ],
     "security": {

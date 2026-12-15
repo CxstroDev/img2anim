@@ -1,5 +1,5 @@
 <p align="center">
-  <b>🇪🇸 Español</b> | <a href="README_EN.md">🇬🇧 English</a>
+  <b>Español</b> | <a href="README_EN.md">English</a>
 </p>
 
 # img2anim
@@ -170,5 +170,4 @@ El SVG del bolígrafo fue creado a medida para este proyecto.
 Construido con los increíbles ecosistemas de Tauri, Rust e image-rs.
 
 ---
-
 ## <p align="center"> Hecho con 🦀 y un bolígrafo muy paciente. </p>

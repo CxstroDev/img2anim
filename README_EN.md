@@ -87,7 +87,10 @@ The pen is rendered from an SVG file located at src-tauri/pen.svg. You can swap 
 
 If the file is missing, the app falls back to a simple orange circle marker.
 
-🎮 Usage
+---
+
+## 🎮 Usage
+
 Select an image — click "Seleccionar imagen…" and choose a PNG, JPG, BMP, or WebP file.
 
 Choose a format — GIF (small, universally compatible), MP4 (best quality), or WebM (best compression).
@@ -109,7 +112,10 @@ Preview — the finished animation plays directly inside the app.
 
 Save as… — export to any location on your disk.
 
-🧱 Tech Stack
+---
+
+## 🧱 Tech Stack
+
 Layer	Technology
 Desktop framework	Tauri 2
 Backend	Rust (image, gif, rayon, resvg, tiny-skia)
@@ -126,7 +132,11 @@ Video encoding	ffmpeg (external, optional)
 □ Batch processing
 □ Custom pen size and trail color
 □ Spanish / English localization
-🤝 Contributing
+
+---
+
+## 🤝 Contributing
+
 Pull requests, bug reports, and feature suggestions are welcome.
 
 Fork the repository.
@@ -141,16 +151,22 @@ Open a Pull Request.
 
 Please follow Conventional Commits for commit messages.
 
-📄 License
+---
+
+## 📄 License
+
 Licensed under the Apache License 2.0 — see the LICENSE file for details.
 
 You are free to use, modify, and distribute this software, including for commercial purposes, as long as you preserve the copyright notice and license text.
 
-🙏 Acknowledgements
+---
+## 🙏 Acknowledgements
+
 The original inspiration comes from daslearning-org/image-to-animation-offline.
 
 The pen SVG was custom-made for this project.
 
 Built with the incredible Tauri, Rust, and image-rs ecosystems.
 
-<p align="center"> Made with 🦀 and a very patient pen. </p> ```
+---
+## <p align="center"> Made with 🦀 and a very patient pen. </p>
